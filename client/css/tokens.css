@@ -1,0 +1,60 @@
+/*
+ * Mil-Extension Design Tokens — method-patcher (from design.md)
+ * Dark only. One gold accent strictly for the single key figure on screen.
+ * No extra colors, gradients, or glows.
+ */
+:root {
+  /* Core palette */
+  --kit-white: #F2F2EE;
+  --kit-white-bright: #FFFFFF;
+  --button-ink: #0A0A0A;
+  --kit-gold: #D4AF37;
+  --error-red: #E5484D;
+
+  /* Surfaces */
+  --obsidian-canvas: #0A0A0A;
+  --obsidian-canvas-low: #070707;
+  --charcoal-solid: #141414;
+  --charcoal-glass: rgba(20, 20, 20, 0.74);
+  --raised: #1F1F1F;
+  --raised-hover: #282828;
+  --island-fill: rgba(10, 10, 10, 0.86);
+
+  /* Text roles */
+  --pure-white: #F2F2EE;
+  --cool-gray: #A3A3A0;
+  --lifted-slate: #878782;
+
+  /* Borders & dividers */
+  --hairline-border: rgba(242, 242, 238, 0.08);
+  --divider-line: rgba(242, 242, 238, 0.08);
+  --glass-border: rgba(242, 242, 238, 0.12);
+  --field-border: rgba(242, 242, 238, 0.16);
+  --field-border-hover: rgba(242, 242, 238, 0.28);
+
+  /* Typography */
+  --font-display: "Barlow Condensed", Bahnschrift, "Arial Narrow", sans-serif;
+  --font-body: Barlow, "Segoe UI", system-ui, sans-serif;
+  --font-data: "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
+
+  /* Radii */
+  --radius-card: 14px;
+  --radius-field: 8px;
+  --radius-check: 4px;
+  --radius-pill: 999px;
+
+  /* Elevation */
+  --shadow-top: inset 0 1px 0 rgba(242, 242, 238, 0.04);
+  --shadow-float: 0 12px 28px rgba(0, 0, 0, 0.52);
+
+  /* Spacing scale */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+
+  /* Motion */
+  --motion-duration: 240ms;
+  --motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}

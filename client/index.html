@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mil-Extension</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+  <link rel="stylesheet" href="css/tokens.css">
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/components.css">
+</head>
+<body>
+  <header class="app-header">
+    <div class="brand-row">
+      <h1 class="brand-title">Mil-Extension</h1>
+      <div class="brand-actions">
+        <button id="btn-reload-host" class="icon-btn" type="button" title="Reload ExtendScript host modules" aria-label="Reload host scripts">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"></polyline><polyline points="23 20 23 14 17 14"></polyline><path d="M20.49 9A9 9 0 0 0 5.64 5.64L1 10m22 4l-4.64 4.36A9 9 0 0 1 3.51 15"></path></svg>
+        </button>
+        <button id="btn-refresh" class="icon-btn" type="button" title="Refresh active composition status" aria-label="Refresh status">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"></path><polyline points="21 3 21 9 15 9"></polyline></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="scoreboard" aria-live="polite">
+      <div class="score-side score-side--left">
+        <span class="score-label">Layers</span>
+        <span id="score-layers" class="score-val">-- / --</span>
+      </div>
+      <div class="score-center">
+        <div id="score-res" class="score-gold">NO COMP</div>
+      </div>
+      <div class="score-side score-side--right">
+        <span class="score-label">Timing</span>
+        <span id="score-timing" class="score-val">-- fps</span>
+      </div>
+    </div>
+    <div id="score-comp-name" class="score-comp-name">Open a composition to read status</div>
+
+    <div class="search-row">
+      <input id="global-search-input" class="input search-input" type="text" placeholder="Search tools..." aria-label="Search tools">
+      <button id="global-search-clear" class="icon-btn is-hidden" type="button" title="Clear search" aria-label="Clear search">×</button>
+    </div>
+  </header>
+
+  <nav id="tab-bar" class="tab-bar" role="tablist" aria-label="Tool categories">
+    <button class="tab-btn" type="button" role="tab" data-tab="fav" aria-controls="panel-fav" aria-selected="true">Fav</button>
+    <button class="tab-btn" type="button" role="tab" data-tab="graph" aria-controls="panel-graph" aria-selected="false">Graph</button>
+    <button class="tab-btn" type="button" role="tab" data-tab="layer" aria-controls="panel-layer" aria-selected="false">Layer</button>
+    <button class="tab-btn" type="button" role="tab" data-tab="align" aria-controls="panel-align" aria-selected="false">Align</button>
+    <button class="tab-btn" type="button" role="tab" data-tab="project" aria-controls="panel-project" aria-selected="false">Proj</button>
+    <button class="tab-btn" type="button" role="tab" data-tab="fxtools" aria-controls="panel-fxtools" aria-selected="false">FX</button>
+    <button class="tab-btn" type="button" role="tab" data-tab="more" aria-controls="panel-more" aria-selected="false">More</button>
+  </nav>
+
+  <div id="global-search-results" class="search-results is-hidden" aria-label="Search results"></div>
+
+  <main class="panel-main">
+    <section id="panel-fav" class="tab-panel is-active" role="tabpanel" data-panel="fav"></section>
+    <section id="panel-graph" class="tab-panel" role="tabpanel" data-panel="graph"></section>
+    <section id="panel-layer" class="tab-panel" role="tabpanel" data-panel="layer"></section>
+    <section id="panel-align" class="tab-panel" role="tabpanel" data-panel="align"></section>
+    <section id="panel-project" class="tab-panel" role="tabpanel" data-panel="project"></section>
+    <section id="panel-fxtools" class="tab-panel" role="tabpanel" data-panel="fxtools"></section>
+    <section id="panel-more" class="tab-panel" role="tabpanel" data-panel="more"></section>
+  </main>
+
+  <footer class="app-footer">
+    <div id="status-bar" class="status-bar" role="button" tabindex="0" aria-expanded="false" aria-controls="log-drawer">
+      <span id="status-msg" class="status-msg is-muted">Ready.</span>
+      <span id="status-toggle" class="status-toggle">Log</span>
+    </div>
+    <div id="log-drawer" class="log-drawer" aria-label="Activity log"></div>
+  </footer>
+
+  <div id="confirm-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+    <div class="modal-card">
+      <h2 id="confirm-title" class="modal-title">Confirm Action</h2>
+      <p id="confirm-body" class="modal-body"></p>
+      <div class="modal-actions">
+        <button id="confirm-cancel" class="btn btn--secondary btn--sm" type="button">Cancel</button>
+        <button id="confirm-ok" class="btn btn--primary btn--sm" type="button">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="lib/CSInterface.js"></script>
+  <script src="js/bridge.js"></script>
+  <script src="js/state.js"></script>
+  <script src="js/ui/components.js"></script>
+  <script src="js/ui/navigation.js"></script>
+  <!-- Sub-modules reused inside Layer / FX / More -->
+  <script src="js/modules/time.js"></script>
+  <script src="js/modules/type.js"></script>
+  <script src="js/modules/presets.js"></script>
+  <!-- Top-level tab modules -->
+  <script src="js/modules/favorites.js"></script>
+  <script src="js/modules/graph.js"></script>
+  <script src="js/modules/layer.js"></script>
+  <script src="js/modules/align.js"></script>
+  <script src="js/modules/project.js"></script>
+  <script src="js/modules/fxtools.js"></script>
+  <script src="js/modules/discord.js"></script>
+  <script src="js/modules/more.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
