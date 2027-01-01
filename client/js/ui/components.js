@@ -36,7 +36,7 @@
     for (var i = 0; i < entries.length; i++) {
       var entry = entries[i];
       var row = document.createElement("div");
-      row.className = "log-entry" + (entry.level === "error" ? " is-error" : entry.level === "ok" ? " is-ok" : "");
+      row.className = "log-entry" + (entry.level === "error" ? " is-error" : entry.level === "warn" ? " is-warn" : entry.level === "ok" ? " is-ok" : "");
       var timeSpan = document.createElement("span");
       timeSpan.className = "log-time";
       timeSpan.textContent = entry.time;
@@ -56,7 +56,7 @@
     el("confirm-body").textContent = opts.body || "Proceed with this action?";
     var okBtn = el("confirm-ok");
     okBtn.textContent = opts.confirmLabel || "Confirm";
-    okBtn.className = "btn " + (opts.danger ? "btn--danger" : "btn--primary");
+    okBtn.className = "btn btn--sm " + (opts.danger ? "btn--danger" : "btn--primary");
     backdrop.classList.add("is-open");
     okBtn.focus();
 

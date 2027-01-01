@@ -11,21 +11,21 @@
   var selectedPresetIdx = -1;
   var store = { activePackId: "default", packs: [] };
 
-  // Editor coordinate system (allows Y overshoot outside [0, 1] + scrollwheel zoom)
-  var VIEW_W = 240;
-  var VIEW_H = 180;
-  var PAD_X = 18;
-  var PAD_Y = 26;
-  var BOX_W = VIEW_W - PAD_X * 2;
-  var BOX_H = VIEW_H - PAD_Y * 2;
+  // Editor coordinate system (Flow-style 1:1 square unit box + animated auto-zoom on Y overshoot)
+  var VIEW_W = 280;
+  var VIEW_H = 176;
+  var PAD_Y = 14;
+  var BASE_SCALE = VIEW_H - PAD_Y * 2; // 148px true square at 100% zoom
   var CX = VIEW_W * 0.5;
   var CY = VIEW_H * 0.5;
-  var zoom = 1.0;
+  var userZoom = 1.0;
+  var camScale = BASE_SCALE;
+  var camMidY = 0.5;
 
-  function toSvgX(x) { return CX + (x - 0.5) * BOX_W * zoom; }
-  function toSvgY(y) { return CY + (0.5 - y) * BOX_H * zoom; }
-  function fromSvgX(sx) { return 0.5 + (sx - CX) / (BOX_W * zoom); }
-  function fromSvgY(sy) { return 0.5 - (sy - CY) / (BOX_H * zoom); }
+  function toSvgX(x) { return CX + (x - 0.5) * camScale; }
+  function toSvgY(y) { return CY + (camMidY - y) * camScale; }
+  function fromSvgX(sx) { return 0.5 + (sx - CX) / camScale; }
+  function fromSvgY(sy) { return camMidY - (sy - CY) / camScale; }
 
   function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
   function round2(v) { return Math.round(v * 100) / 100; }
@@ -71,17 +71,17 @@
     var x2 = mapX(vals[2]), y2 = mapY(vals[3]);
     var x3 = mapX(1), y3 = mapY(1);
 
-    svg.appendChild(makeSvgEl("line", { x1: x0, y1: y0, x2: x1, y2: y1, stroke: "rgba(242,242,238,0.28)", "stroke-width": 1 }));
-    svg.appendChild(makeSvgEl("line", { x1: x3, y1: y3, x2: x2, y2: y2, stroke: "rgba(242,242,238,0.28)", "stroke-width": 1 }));
+    svg.appendChild(makeSvgEl("line", { x1: x0, y1: y0, x2: x1, y2: y1, stroke: "rgba(0,111,238,0.45)", "stroke-width": 1 }));
+    svg.appendChild(makeSvgEl("line", { x1: x3, y1: y3, x2: x2, y2: y2, stroke: "rgba(0,111,238,0.45)", "stroke-width": 1 }));
     svg.appendChild(makeSvgEl("path", {
       d: "M " + x0 + " " + y0 + " C " + x1 + " " + y1 + ", " + x2 + " " + y2 + ", " + x3 + " " + y3,
       fill: "none",
-      stroke: "#F2F2EE",
+      stroke: "#f4f4f5",
       "stroke-width": 1.8,
       "stroke-linecap": "round"
     }));
-    svg.appendChild(makeSvgEl("circle", { cx: x1, cy: y1, r: 1.8, fill: "#A3A3A0" }));
-    svg.appendChild(makeSvgEl("circle", { cx: x2, cy: y2, r: 1.8, fill: "#A3A3A0" }));
+    svg.appendChild(makeSvgEl("circle", { cx: x1, cy: y1, r: 2, fill: "#38BDF8" }));
+    svg.appendChild(makeSvgEl("circle", { cx: x2, cy: y2, r: 2, fill: "#38BDF8" }));
     return svg;
   }
 
@@ -158,7 +158,61 @@
     var valInput = el("graph-values");
     var dragging = null; // 1 for out-handle, 2 for in-handle
     var animFrameId = null;
+    var camFrameId = null;
+    var lastCamTime = 0;
     var prefersReduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    function getTargetCamera() {
+      var minY = Math.min(0, curve[1], curve[3]);
+      var maxY = Math.max(1, curve[1], curve[3]);
+      var spanY = Math.max(1, maxY - minY);
+      return {
+        scale: clamp((BASE_SCALE / spanY) * userZoom, BASE_SCALE * 0.24, BASE_SCALE * 2.0),
+        midY: (minY + maxY) * 0.5
+      };
+    }
+
+    function ensureCameraLoop(instant) {
+      var target = getTargetCamera();
+      if (instant || prefersReduced || !window.requestAnimationFrame) {
+        camScale = target.scale;
+        camMidY = target.midY;
+        if (camFrameId !== null) {
+          window.cancelAnimationFrame(camFrameId);
+          camFrameId = null;
+        }
+        renderCurve(true);
+        return;
+      }
+      var settled = Math.abs(target.scale - camScale) < 0.08 && Math.abs(target.midY - camMidY) < 0.0005;
+      if (settled) {
+        camScale = target.scale;
+        camMidY = target.midY;
+        return;
+      }
+      if (camFrameId !== null) { return; }
+      lastCamTime = (window.performance && window.performance.now) ? window.performance.now() : Date.now();
+      function stepCam(now) {
+        var dt = Math.min(0.05, Math.max(0.001, (now - lastCamTime) / 1000));
+        lastCamTime = now;
+        var tgt = getTargetCamera();
+        // Smooth exponential damping (~14/sec) for crisp Flow-style auto zoom in/out
+        var alpha = 1 - Math.exp(-14 * dt);
+        camScale += (tgt.scale - camScale) * alpha;
+        camMidY += (tgt.midY - camMidY) * alpha;
+        var done = Math.abs(tgt.scale - camScale) < 0.08 && Math.abs(tgt.midY - camMidY) < 0.0005;
+        if (done) {
+          camScale = tgt.scale;
+          camMidY = tgt.midY;
+          camFrameId = null;
+          renderCurve(true);
+        } else {
+          renderCurve(true);
+          camFrameId = window.requestAnimationFrame(stepCam);
+        }
+      }
+      camFrameId = window.requestAnimationFrame(stepCam);
+    }
 
     function cancelCurveAnim() {
       if (animFrameId !== null) {
@@ -173,7 +227,7 @@
       var to = targetVals.slice(0);
       if (prefersReduced || !window.requestAnimationFrame) {
         curve = to;
-        renderCurve();
+        ensureCameraLoop(true);
         return;
       }
       var dur = durationMs || 240;
@@ -210,16 +264,50 @@
       animFrameId = window.requestAnimationFrame(step);
     }
 
-    // Dynamic SVG grid & curve nodes (re-projected on scrollwheel zoom)
+    // Subtle full-bleed Flow-style background grid pattern (scales smoothly with camera)
+    var defs = makeSvgEl("defs");
+    var bgPattern = makeSvgEl("pattern", {
+      id: "graph-bg-grid",
+      patternUnits: "userSpaceOnUse",
+      width: BASE_SCALE / 4,
+      height: BASE_SCALE / 4
+    });
+    var bgPatternPath = makeSvgEl("path", {
+      fill: "none",
+      stroke: "rgba(255,255,255,0.045)",
+      "stroke-width": 1
+    });
+    bgPattern.appendChild(bgPatternPath);
+    defs.appendChild(bgPattern);
+    svg.appendChild(defs);
+
+    var bgGridRect = makeSvgEl("rect", {
+      x: 0,
+      y: 0,
+      width: VIEW_W,
+      height: VIEW_H,
+      fill: "url(#graph-bg-grid)"
+    });
+    svg.appendChild(bgGridRect);
+
+    // Highlighted [0, 1] x [0, 1] unit box with clearer inner grid & blue X/Y axes
+    var unitBoxFill = makeSvgEl("rect", {
+      fill: "rgba(255,255,255,0.014)"
+    });
+    svg.appendChild(unitBoxFill);
+
     var gridGroup = makeSvgEl("g", { "class": "graph-grid-lines" });
     var vLines = [];
     var hLines = [];
     var steps = 4;
     for (var gi = 0; gi <= steps; gi++) {
-      var isEdge = (gi === 0 || gi === steps);
-      var stroke = isEdge ? "rgba(242,242,238,0.18)" : "rgba(242,242,238,0.06)";
-      var vl = makeSvgEl("line", { stroke: stroke, "stroke-width": 1 });
-      var hl = makeSvgEl("line", { stroke: stroke, "stroke-width": 1 });
+      var isAxisV = (gi === 0);
+      var isAxisH = (gi === 0);
+      var isEdge = (gi === steps);
+      var vStroke = isAxisV ? "rgba(0,111,238,0.8)" : (isEdge ? "rgba(255,255,255,0.18)" : "rgba(255,255,255,0.105)");
+      var hStroke = isAxisH ? "rgba(0,111,238,0.8)" : (isEdge ? "rgba(255,255,255,0.18)" : "rgba(255,255,255,0.105)");
+      var vl = makeSvgEl("line", { stroke: vStroke, "stroke-width": isAxisV ? 1.2 : 1 });
+      var hl = makeSvgEl("line", { stroke: hStroke, "stroke-width": isAxisH ? 1.2 : 1 });
       vLines.push(vl);
       hLines.push(hl);
       gridGroup.appendChild(vl);
@@ -227,27 +315,25 @@
     }
     svg.appendChild(gridGroup);
 
-    var fillPath = makeSvgEl("path", { fill: "rgba(242,242,238,0.06)" });
     var speedPath = makeSvgEl("path", {
       fill: "none",
-      stroke: "rgba(242,242,238,0.42)",
-      "stroke-width": 1.3,
+      stroke: "rgba(245,165,36,0.58)",
+      "stroke-width": 1.35,
       "stroke-dasharray": "3 3"
     });
     var curvePath = makeSvgEl("path", {
       fill: "none",
-      stroke: "#F2F2EE",
-      "stroke-width": 2.4,
+      stroke: "#ffffff",
+      "stroke-width": 2.5,
       "stroke-linecap": "round"
     });
-    var handleLine1 = makeSvgEl("line", { stroke: "rgba(242,242,238,0.52)", "stroke-width": 1.4 });
-    var handleLine2 = makeSvgEl("line", { stroke: "rgba(242,242,238,0.52)", "stroke-width": 1.4 });
-    var anchorStart = makeSvgEl("circle", { cx: toSvgX(0), cy: toSvgY(0), r: 3, fill: "#A3A3A0" });
-    var anchorEnd = makeSvgEl("circle", { cx: toSvgX(1), cy: toSvgY(1), r: 3, fill: "#A3A3A0" });
-    var handle1 = makeSvgEl("circle", { r: 6, fill: "#F2F2EE", stroke: "#0A0A0A", "stroke-width": 2, "class": "graph-handle" });
-    var handle2 = makeSvgEl("circle", { r: 6, fill: "#F2F2EE", stroke: "#0A0A0A", "stroke-width": 2, "class": "graph-handle" });
+    var handleLine1 = makeSvgEl("line", { stroke: "rgba(56,189,248,0.75)", "stroke-width": 1.5 });
+    var handleLine2 = makeSvgEl("line", { stroke: "rgba(56,189,248,0.75)", "stroke-width": 1.5 });
+    var anchorStart = makeSvgEl("circle", { cx: toSvgX(0), cy: toSvgY(0), r: 3, fill: "#a1a1aa" });
+    var anchorEnd = makeSvgEl("circle", { cx: toSvgX(1), cy: toSvgY(1), r: 3, fill: "#a1a1aa" });
+    var handle1 = makeSvgEl("circle", { r: 6.5, fill: "#006FEE", stroke: "#ffffff", "stroke-width": 2, "class": "graph-handle" });
+    var handle2 = makeSvgEl("circle", { r: 6.5, fill: "#006FEE", stroke: "#ffffff", "stroke-width": 2, "class": "graph-handle" });
 
-    svg.appendChild(fillPath);
     svg.appendChild(speedPath);
     svg.appendChild(handleLine1);
     svg.appendChild(handleLine2);
@@ -286,6 +372,20 @@
       var y1 = toSvgY(1);
       var x0 = toSvgX(0);
       var x1 = toSvgX(1);
+
+      // Sync infinite background grid cell size & origin with the unit box
+      var cell = Math.max(8, camScale / steps);
+      bgPattern.setAttribute("width", cell.toFixed(3));
+      bgPattern.setAttribute("height", cell.toFixed(3));
+      bgPattern.setAttribute("x", x0.toFixed(3));
+      bgPattern.setAttribute("y", y1.toFixed(3));
+      bgPatternPath.setAttribute("d", "M " + cell.toFixed(3) + " 0 L 0 0 0 " + cell.toFixed(3));
+
+      unitBoxFill.setAttribute("x", x0);
+      unitBoxFill.setAttribute("y", y1);
+      unitBoxFill.setAttribute("width", Math.max(0, x1 - x0));
+      unitBoxFill.setAttribute("height", Math.max(0, y0 - y1));
+
       for (var i = 0; i <= steps; i++) {
         var frac = i / steps;
         var gx = toSvgX(frac);
@@ -305,7 +405,10 @@
       anchorEnd.setAttribute("cy", y1);
     }
 
-    function renderCurve() {
+    function renderCurve(fromCamLoop) {
+      if (!fromCamLoop) {
+        ensureCameraLoop(false);
+      }
       renderGrid();
       var x0 = toSvgX(0), y0 = toSvgY(0);
       var x1 = toSvgX(curve[0]), y1 = toSvgY(curve[1]);
@@ -314,7 +417,6 @@
 
       var d = "M " + x0 + " " + y0 + " C " + x1 + " " + y1 + ", " + x2 + " " + y2 + ", " + x3 + " " + y3;
       curvePath.setAttribute("d", d);
-      fillPath.setAttribute("d", d + " L " + x3 + " " + y0 + " Z");
 
       var showSpeed = el("graph-show-speed") && el("graph-show-speed").checked;
       speedPath.style.display = showSpeed ? "" : "none";
@@ -347,34 +449,37 @@
       var inInf = Math.round(clamp((1 - curve[2]) * 100, 0.1, 100));
       var infEl = el("graph-inf-readout");
       if (infEl) {
-        var zoomTag = Math.abs(zoom - 1) > 0.01 ? (" · " + Math.round(zoom * 100) + "%") : "";
+        var effectiveZoom = camScale / BASE_SCALE;
+        var zoomTag = Math.abs(effectiveZoom - 1) > 0.02 ? (" · " + Math.round(effectiveZoom * 100) + "%") : "";
         infEl.textContent = "Out " + outInf + "% · In " + inInf + "%" + zoomTag;
       }
 
       valInput.value = fmtCurve(curve);
     }
 
-    el("graph-show-speed").addEventListener("change", renderCurve);
+    el("graph-show-speed").addEventListener("change", function () { renderCurve(); });
 
-    // Scrollwheel zoom on the curve editor (double-click canvas to reset to 100%)
+    // Scrollwheel zoom on the curve editor (double-click canvas to smoothly reset zoom)
     var canvasWrap = svg.parentNode;
     if (canvasWrap) {
-      canvasWrap.title = "Scroll to zoom · Double-click to reset zoom";
+      canvasWrap.title = "Drag handles outside box for auto-zoom · Scroll to zoom · Double-click to reset";
       canvasWrap.addEventListener("wheel", function (ev) {
         ev.preventDefault();
         var factor = ev.deltaY < 0 ? 1.12 : (1 / 1.12);
-        zoom = clamp(zoom * factor, 0.35, 2.5);
-        renderCurve();
+        userZoom = clamp(userZoom * factor, 0.4, 2.0);
+        ensureCameraLoop(false);
       }, { passive: false });
       canvasWrap.addEventListener("dblclick", function (ev) {
         if (ev.target === handle1 || ev.target === handle2) { return; }
-        zoom = 1.0;
-        renderCurve();
+        userZoom = 1.0;
+        ensureCameraLoop(false);
       });
     }
 
     var dragOffsetX = 0;
-    var dragOffsetY = 0;
+    var dragStartSvgY = 0;
+    var dragStartValY = 0;
+    var dragRefScale = BASE_SCALE;
 
     function clientToSvg(ev) {
       if (svg.createSVGPoint && svg.getScreenCTM) {
@@ -394,12 +499,13 @@
       ];
     }
 
-    function clientToNormalized(ev, useOffset) {
+    function clientToNormalized(ev) {
       var sp = clientToSvg(ev);
-      var sx = sp[0] - (useOffset ? dragOffsetX : 0);
-      var sy = sp[1] - (useOffset ? dragOffsetY : 0);
-      var nx = clamp(fromSvgX(sx), 0, 1);
-      var ny = clamp(fromSvgY(sy), -2.0, 3.0);
+      // Scale X click offset proportionally so horizontal tracking stays glued to the pointer while auto-zooming
+      var scaledOffX = dragOffsetX * (camScale / dragRefScale);
+      var nx = clamp(fromSvgX(sp[0] - scaledOffX), 0, 1);
+      // Use fixed dragRefScale for Y deltas to prevent runaway feedback while camera smoothly zooms out/in
+      var ny = clamp(dragStartValY - (sp[1] - dragStartSvgY) / dragRefScale, -2.5, 3.5);
       if (ev.shiftKey) {
         nx = Math.round(nx * 20) / 20;
         ny = Math.round(ny * 20) / 20;
@@ -411,21 +517,25 @@
       ev.preventDefault();
       cancelCurveAnim();
       var sp = clientToSvg(ev);
+      dragRefScale = camScale;
       dragOffsetX = sp[0] - toSvgX(curve[0]);
-      dragOffsetY = sp[1] - toSvgY(curve[1]);
+      dragStartSvgY = sp[1];
+      dragStartValY = curve[1];
       dragging = 1;
     });
     handle2.addEventListener("mousedown", function (ev) {
       ev.preventDefault();
       cancelCurveAnim();
       var sp = clientToSvg(ev);
+      dragRefScale = camScale;
       dragOffsetX = sp[0] - toSvgX(curve[2]);
-      dragOffsetY = sp[1] - toSvgY(curve[3]);
+      dragStartSvgY = sp[1];
+      dragStartValY = curve[3];
       dragging = 2;
     });
     window.addEventListener("mousemove", function (ev) {
       if (!dragging) { return; }
-      var pt = clientToNormalized(ev, true);
+      var pt = clientToNormalized(ev);
       if (dragging === 1) {
         curve[0] = pt[0];
         curve[1] = pt[1];
@@ -436,9 +546,11 @@
       renderCurve();
     });
     window.addEventListener("mouseup", function () {
-      dragging = null;
-      dragOffsetX = 0;
-      dragOffsetY = 0;
+      if (dragging) {
+        dragging = null;
+        dragOffsetX = 0;
+        ensureCameraLoop(false);
+      }
     });
 
     valInput.addEventListener("change", function () {

@@ -74,6 +74,29 @@
     { id: "tools_dup_layers", kind: "action", tag: "LAYER", label: "Duplicate", route: "tools.duplicateSelectedLayers", payload: {} }
   ];
 
+  function getCategoryGroup(tag) {
+    var t = String(tag || "").toUpperCase();
+    if (t === "TIME" || t === "TRIM" || t === "EASE" || t === "MARK") {
+      return "time";
+    }
+    if (t === "LAYER" || t === "FIT" || t === "ALIGN" || t === "ANCHOR" || t === "TYPE" || t === "PROJ" || t === "COMP") {
+      return "layer";
+    }
+    if (t === "FX" || t === "FFX" || t === "FFX+" || t === "EXPR" || t === "CURVE" || t === "IN" || t === "OUT" || t === "PRESET" || t === "GRAPH") {
+      return "fx";
+    }
+    return "sys";
+  }
+
+  function formatCategoryLabel(tag) {
+    var raw = String(tag || "").trim();
+    var upper = raw.toUpperCase();
+    var acronyms = { FX: "FX", FFX: "FFX", "FFX+": "FFX+", BPM: "BPM", CTI: "CTI" };
+    if (acronyms[upper]) { return acronyms[upper]; }
+    if (!raw) { return "Tool"; }
+    return raw.charAt(0).toUpperCase() + raw.slice(1).toLowerCase();
+  }
+
   function hasId(id) {
     for (var i = 0; i < deckItems.length; i++) {
       if (deckItems[i].id === id) { return true; }
@@ -99,6 +122,44 @@
       }
       return res;
     });
+  }
+
+  function findIndexById(id) {
+    for (var i = 0; i < deckItems.length; i++) {
+      if (deckItems[i].id === id) { return i; }
+    }
+    return -1;
+  }
+
+  function persistOrder() {
+    if (!global.MilBridge.hasCEP) { return Promise.resolve(null); }
+    var order = [];
+    for (var i = 0; i < deckItems.length; i++) {
+      order.push(deckItems[i].id);
+    }
+    return global.MilBridge.invoke("favorites.reorderItems", { order: order })
+      .then(function (res) {
+        if (res && res.data && res.data.items) {
+          deckItems = res.data.items;
+        }
+        global.MilUI.showStatus("Reordered Favorites.", "muted");
+        return res;
+      })
+      .catch(function (err) {
+        // If host scripts haven't been reloaded yet since adding reorderItems, reload once and retry
+        if (err && err.code === "API_ERROR" && global.MilBridge.reloadHost) {
+          return global.MilBridge.reloadHost().then(function () {
+            return global.MilBridge.invoke("favorites.reorderItems", { order: order }).then(function (res2) {
+              if (res2 && res2.data && res2.data.items) {
+                deckItems = res2.data.items;
+              }
+              global.MilUI.showStatus("Reordered Favorites.", "muted");
+              return res2;
+            });
+          }).catch(function () { return null; });
+        }
+        return null;
+      });
   }
 
   function moveItem(id, dir) {
@@ -164,11 +225,11 @@
       '    <span id="fav-count" class="card-meta">0 pinned</span>',
       '  </div>',
       '  <div id="fav-grid" class="fav-grid"></div>',
-      '  <p class="note fav-note">Right-click any button to move or remove. Right-click presets in Presets or curves in Graph to pin them here.</p>',
+      '  <p class="note fav-note">Drag buttons to reorder. Right-click to move or remove, or right-click tools in other tabs to pin them here.</p>',
       '  <div class="btn-row fav-actions">',
-      '    <button id="btn-fav-toggle-add" class="btn btn--secondary btn--sm" type="button">+ Add Tool</button>',
+      '    <button id="btn-fav-toggle-add" class="btn btn--primary btn--sm" type="button">+ Add Tool</button>',
       '    <button id="btn-fav-add-ffx" class="btn btn--secondary btn--sm" type="button" data-action-btn="true">+ Add .ffx</button>',
-      '    <button id="btn-fav-reset" class="btn btn--ghost btn--sm" type="button">Defaults</button>',
+      '    <button id="btn-fav-reset" class="btn btn--secondary btn--sm" type="button">Defaults</button>',
       '  </div>',
       '  <div id="fav-resize-handle" class="card-resize-handle" role="separator" aria-orientation="horizontal" title="Drag to resize · Double-click to reset"></div>',
       '</article>',
@@ -184,6 +245,238 @@
     ].join("\n");
 
     var el = global.MilUI.el;
+    var suppressClickUntil = 0;
+    var dragState = null;
+
+    function getSlotRect(grid, tile) {
+      var gr = grid.getBoundingClientRect();
+      var left = gr.left + tile.offsetLeft - grid.scrollLeft;
+      var top = gr.top + tile.offsetTop - grid.scrollTop;
+      return {
+        left: left,
+        top: top,
+        right: left + tile.offsetWidth,
+        bottom: top + tile.offsetHeight,
+        width: tile.offsetWidth,
+        height: tile.offsetHeight
+      };
+    }
+
+    function clearFlipStyles(tile) {
+      tile.style.transition = "none";
+      tile.style.transform = "";
+      void tile.offsetWidth;
+      tile.style.transition = "";
+      tile.classList.remove("is-flip-animating");
+    }
+
+    function moveTileWithFlip(grid, dragBtn, targetIdx, animateDragged) {
+      var tiles = Array.prototype.slice.call(grid.querySelectorAll(".fav-btn"));
+      var fromIdx = tiles.indexOf(dragBtn);
+      if (fromIdx === -1 || targetIdx < 0 || targetIdx >= tiles.length || fromIdx === targetIdx) {
+        return false;
+      }
+
+      // 1. FIRST: snapshot visual rect of every tile (handles mid-flight interruptions smoothly)
+      var firstRects = [];
+      for (var i = 0; i < tiles.length; i++) {
+        firstRects.push(tiles[i].getBoundingClientRect());
+      }
+
+      // 2. LAST: clear active transforms so layout rects reflect true grid slots, then reorder DOM + state
+      for (var c = 0; c < tiles.length; c++) {
+        tiles[c].style.transition = "none";
+        tiles[c].style.transform = "";
+      }
+
+      var targetBtn = tiles[targetIdx];
+      if (targetIdx < fromIdx) {
+        grid.insertBefore(dragBtn, targetBtn);
+      } else {
+        grid.insertBefore(dragBtn, targetBtn.nextSibling);
+      }
+
+      var moved = deckItems.splice(fromIdx, 1)[0];
+      deckItems.splice(targetIdx, 0, moved);
+
+      // 3. INVERT: offset each shifted tile back to its visual starting coordinates
+      var animated = [];
+      for (var k = 0; k < tiles.length; k++) {
+        var tile = tiles[k];
+        if (!animateDragged && tile === dragBtn) { continue; }
+        var first = firstRects[k];
+        var last = tile.getBoundingClientRect();
+        var dx = first.left - last.left;
+        var dy = first.top - last.top;
+        if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) {
+          tile.classList.add("is-flip-animating");
+          tile.style.transform = "translate3d(" + dx + "px, " + dy + "px, 0)";
+          animated.push(tile);
+        } else {
+          clearFlipStyles(tile);
+        }
+      }
+
+      if (!animated.length) { return true; }
+
+      // 4. PLAY: single reflow then glide all displaced tiles smoothly to their new slots
+      void grid.offsetWidth;
+      for (var m = 0; m < animated.length; m++) {
+        (function (t) {
+          t.style.transition = "transform 240ms cubic-bezier(0.22, 1, 0.36, 1)";
+          t.style.transform = "translate3d(0, 0, 0)";
+          if (t._flipTimer) { clearTimeout(t._flipTimer); }
+          t._flipTimer = setTimeout(function () {
+            t._flipTimer = null;
+            clearFlipStyles(t);
+          }, 260);
+        }(animated[m]));
+      }
+      return true;
+    }
+
+    function findTargetIndexAtPoint(grid, dragBtn, clientX, clientY) {
+      var tiles = Array.prototype.slice.call(grid.querySelectorAll(".fav-btn"));
+      var bestIdx = -1;
+      var bestDist = Infinity;
+
+      for (var i = 0; i < tiles.length; i++) {
+        var tile = tiles[i];
+        var r = getSlotRect(grid, tile);
+        if (clientX >= r.left && clientX <= r.right && clientY >= r.top && clientY <= r.bottom) {
+          return tile === dragBtn ? -1 : i;
+        }
+        if (tile !== dragBtn) {
+          var cx = (r.left + r.right) * 0.5;
+          var cy = (r.top + r.bottom) * 0.5;
+          var d = Math.hypot(clientX - cx, clientY - cy);
+          if (d < bestDist) {
+            bestDist = d;
+            bestIdx = i;
+          }
+        }
+      }
+
+      // If pointer is inside the grid gap or near an edge, snap to nearest tile slot
+      var gr = grid.getBoundingClientRect();
+      var pad = 28;
+      if (clientX >= gr.left - pad && clientX <= gr.right + pad && clientY >= gr.top - pad && clientY <= gr.bottom + pad) {
+        var dragRect = getSlotRect(grid, dragBtn);
+        var dragCx = (dragRect.left + dragRect.right) * 0.5;
+        var dragCy = (dragRect.top + dragRect.bottom) * 0.5;
+        var dragDist = Math.hypot(clientX - dragCx, clientY - dragCy);
+        if (bestIdx !== -1 && bestDist + 8 < dragDist) {
+          return bestIdx;
+        }
+      }
+      return -1;
+    }
+
+    function startDrag(st, ev) {
+      st.active = true;
+      global.MilUI.closeContextMenu();
+      var grid = st.grid;
+      var btn = st.btn;
+      var rect = btn.getBoundingClientRect();
+      st.originLeft = rect.left;
+      st.originTop = rect.top;
+
+      var ghost = btn.cloneNode(true);
+      ghost.className = "fav-btn fav-drag-ghost";
+      ghost.removeAttribute("data-action-btn");
+      ghost.style.left = rect.left + "px";
+      ghost.style.top = rect.top + "px";
+      ghost.style.width = rect.width + "px";
+      ghost.style.height = rect.height + "px";
+      var dx = ev.clientX - st.startX;
+      var dy = ev.clientY - st.startY;
+      ghost.style.transform = "translate3d(" + dx + "px, " + dy + "px, 0) scale(1.04)";
+      document.body.appendChild(ghost);
+      st.ghost = ghost;
+
+      btn.classList.add("is-drag-source");
+      document.body.classList.add("is-dragging-fav");
+
+      // Prevent grid collapse/jump while dragging
+      st.grid = grid;
+    }
+
+    function finishDrag(cancel) {
+      if (!dragState) { return; }
+      var st = dragState;
+      dragState = null;
+      document.body.classList.remove("is-dragging-fav");
+
+      if (!st.active) { return; }
+      suppressClickUntil = Date.now() + 260;
+
+      var grid = st.grid;
+      var btn = st.btn;
+      var ghost = st.ghost;
+
+      if (cancel && st.startIdx !== -1) {
+        moveTileWithFlip(grid, btn, st.startIdx, false);
+      }
+
+      var finalIdx = Array.prototype.slice.call(grid.querySelectorAll(".fav-btn")).indexOf(btn);
+      var changed = !cancel && finalIdx !== -1 && finalIdx !== st.startIdx;
+
+      if (ghost) {
+        var slot = getSlotRect(grid, btn);
+        var settleX = slot.left - st.originLeft;
+        var settleY = slot.top - st.originTop;
+        ghost.classList.add("is-settling");
+        ghost.style.transform = "translate3d(" + settleX + "px, " + settleY + "px, 0) scale(1)";
+        setTimeout(function () {
+          if (ghost.parentNode) { ghost.parentNode.removeChild(ghost); }
+          btn.classList.remove("is-drag-source");
+        }, 195);
+      } else {
+        btn.classList.remove("is-drag-source");
+      }
+
+      if (changed) {
+        persistOrder();
+      }
+    }
+
+    window.addEventListener("mousemove", function (ev) {
+      if (!dragState) { return; }
+      var dx = ev.clientX - dragState.startX;
+      var dy = ev.clientY - dragState.startY;
+      if (!dragState.active) {
+        if (Math.hypot(dx, dy) < 6) { return; }
+        startDrag(dragState, ev);
+      }
+      if (dragState.ghost) {
+        dragState.ghost.style.transform = "translate3d(" + dx + "px, " + dy + "px, 0) scale(1.04)";
+      }
+
+      // Gentle auto-scroll when dragging near top/bottom edges of the Favorites grid
+      var gr = dragState.grid.getBoundingClientRect();
+      if (ev.clientY < gr.top + 22) {
+        dragState.grid.scrollTop -= 8;
+      } else if (ev.clientY > gr.bottom - 22) {
+        dragState.grid.scrollTop += 8;
+      }
+
+      var targetIdx = findTargetIndexAtPoint(dragState.grid, dragState.btn, ev.clientX, ev.clientY);
+      if (targetIdx !== -1) {
+        moveTileWithFlip(dragState.grid, dragState.btn, targetIdx, false);
+      }
+    });
+
+    window.addEventListener("mouseup", function () {
+      if (dragState) { finishDrag(false); }
+    });
+    window.addEventListener("blur", function () {
+      if (dragState) { finishDrag(false); }
+    });
+    document.addEventListener("keydown", function (ev) {
+      if (ev.key === "Escape" && dragState) {
+        finishDrag(true);
+      }
+    });
 
     function renderGrid() {
       var grid = el("fav-grid");
@@ -200,45 +493,99 @@
       }
 
       for (var i = 0; i < deckItems.length; i++) {
-        (function (item, idx) {
+        (function (item) {
+          var tagText = formatCategoryLabel(item.tag || item.kind);
           var btn = document.createElement("button");
           btn.type = "button";
           btn.className = "fav-btn";
           btn.setAttribute("data-action-btn", "true");
+          btn.setAttribute("data-fav-id", item.id);
+          btn.setAttribute("data-cat", getCategoryGroup(item.tag || item.kind));
           btn.title = item.kind === "preset"
             ? (item.label + (item.autoStretch ? " (auto-stretch)" : "") + "\n" + item.path)
-            : item.label;
+            : (tagText + " · " + item.label);
+
+          var tagRow = document.createElement("span");
+          tagRow.className = "fav-tag-row";
+
+          var dot = document.createElement("span");
+          dot.className = "fav-dot";
+          dot.setAttribute("aria-hidden", "true");
 
           var tag = document.createElement("span");
           tag.className = "fav-tag";
-          tag.textContent = item.tag || item.kind.toUpperCase();
+          tag.textContent = tagText;
+
+          tagRow.appendChild(dot);
+          tagRow.appendChild(tag);
 
           var name = document.createElement("span");
           name.className = "fav-label";
           name.textContent = item.label;
 
-          btn.appendChild(tag);
+          btn.appendChild(tagRow);
           btn.appendChild(name);
 
+          btn.addEventListener("mousedown", function (ev) {
+            if (ev.button !== 0 || btn.disabled || deckItems.length < 2) { return; }
+            var startIdx = Array.prototype.slice.call(grid.querySelectorAll(".fav-btn")).indexOf(btn);
+            dragState = {
+              grid: grid,
+              btn: btn,
+              item: item,
+              startIdx: startIdx,
+              startX: ev.clientX,
+              startY: ev.clientY,
+              originLeft: 0,
+              originTop: 0,
+              active: false,
+              ghost: null
+            };
+          });
+
           btn.addEventListener("click", function () {
+            if (Date.now() < suppressClickUntil) { return; }
             runFavorite(item);
           });
 
           btn.addEventListener("contextmenu", function (ev) {
             ev.preventDefault();
+            var curIdx = findIndexById(item.id);
             var menu = [];
-            if (idx > 0) {
-              menu.push({ label: "Move Earlier", onClick: function () { moveItem(item.id, -1); } });
+            if (curIdx > 0) {
+              menu.push({
+                label: "Move to Top",
+                onClick: function () {
+                  if (moveTileWithFlip(grid, btn, 0, true)) {
+                    persistOrder();
+                  }
+                }
+              });
+              menu.push({
+                label: "Move Earlier",
+                onClick: function () {
+                  if (moveTileWithFlip(grid, btn, curIdx - 1, true)) {
+                    persistOrder();
+                  }
+                }
+              });
             }
-            if (idx < deckItems.length - 1) {
-              menu.push({ label: "Move Later", onClick: function () { moveItem(item.id, 1); } });
+            if (curIdx !== -1 && curIdx < deckItems.length - 1) {
+              menu.push({
+                label: "Move Later",
+                onClick: function () {
+                  if (moveTileWithFlip(grid, btn, curIdx + 1, true)) {
+                    persistOrder();
+                  }
+                }
+              });
             }
             menu.push({ label: "Remove from Favorites", danger: true, onClick: function () { removeItem(item.id); } });
             global.MilUI.showContextMenu(ev.clientX, ev.clientY, menu);
           });
 
           grid.appendChild(btn);
-        }(deckItems[i], i));
+        }(deckItems[i]));
       }
     }
 
@@ -256,8 +603,16 @@
           var btn = document.createElement("button");
           btn.type = "button";
           btn.className = "fav-cat-btn" + (pinned ? " is-pinned" : "");
-          btn.textContent = (pinned ? "✓ " : "+ ") + tool.label;
-          btn.title = tool.tag + " · " + (pinned ? "Click to remove" : "Click to pin");
+          btn.setAttribute("data-cat", getCategoryGroup(tool.tag));
+          var dot = document.createElement("span");
+          dot.className = "fav-dot";
+          dot.setAttribute("aria-hidden", "true");
+          var lbl = document.createElement("span");
+          lbl.className = "fav-cat-label";
+          lbl.textContent = (pinned ? "✓ " : "+ ") + tool.label;
+          btn.appendChild(dot);
+          btn.appendChild(lbl);
+          btn.title = tool.tag + " · " + tool.label + " (" + (pinned ? "Click to remove" : "Click to pin") + ")";
           btn.addEventListener("click", function () {
             if (hasId(tool.id)) {
               removeItem(tool.id);
@@ -280,8 +635,16 @@
           var btn = document.createElement("button");
           btn.type = "button";
           btn.className = "fav-cat-btn" + (pinned ? " is-pinned" : "");
-          btn.textContent = (pinned ? "✓ " : "+ ") + preset.name;
-          btn.title = "FFX Preset · " + (pinned ? "Click to remove" : "Click to pin (auto-stretch off)");
+          btn.setAttribute("data-cat", "fx");
+          var dot = document.createElement("span");
+          dot.className = "fav-dot";
+          dot.setAttribute("aria-hidden", "true");
+          var lbl = document.createElement("span");
+          lbl.className = "fav-cat-label";
+          lbl.textContent = (pinned ? "✓ " : "+ ") + preset.name;
+          btn.appendChild(dot);
+          btn.appendChild(lbl);
+          btn.title = "FFX Preset · " + preset.name + " (" + (pinned ? "Click to remove" : "Click to pin, auto-stretch off") + ")";
           btn.addEventListener("click", function () {
             if (hasId(favId)) {
               removeItem(favId);

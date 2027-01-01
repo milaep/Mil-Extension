@@ -1,5 +1,6 @@
 /*
- * Mil-Extension Base Styles
+ * Mil-Extension Base Styles — HeroUI / Apple iOS Dark Mode
+ * CEP 11 (Chromium 88) compatible reset, typography, focus rings, and scrollbars.
  */
 *,
 *::before,
@@ -12,11 +13,11 @@ body {
   margin: 0;
   padding: 0;
   height: 100%;
-  background: var(--obsidian-canvas);
-  color: var(--pure-white);
-  font-family: var(--font-body);
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
   font-size: 13px;
-  line-height: 1.45;
+  line-height: 1.4;
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
 }
@@ -24,6 +25,11 @@ body {
 body {
   display: flex;
   flex-direction: column;
+}
+
+::selection {
+  background: var(--accent);
+  color: var(--accent-foreground);
 }
 
 button,
@@ -35,16 +41,25 @@ textarea {
   color: inherit;
 }
 
-button:focus-visible,
-input:focus-visible,
-select:focus-visible,
-textarea:focus-visible,
-[tabindex]:focus-visible {
-  outline: 2px solid var(--kit-white);
-  outline-offset: 2px;
+button:focus,
+input:focus,
+select:focus,
+textarea:focus,
+[tabindex]:focus {
+  outline: none;
 }
 
-h1, h2, h3, p {
+button:focus-visible,
+select:focus-visible,
+[tabindex]:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--accent-ring);
+}
+
+h1,
+h2,
+h3,
+p {
   margin: 0;
 }
 
@@ -60,10 +75,10 @@ h1, h2, h3, p {
   border: 0;
 }
 
-/* Subtle custom scrollbars for dockable panel */
+/* Subtle rounded dark scrollbars */
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 5px;
+  height: 5px;
 }
 
 ::-webkit-scrollbar-track {
@@ -71,12 +86,16 @@ h1, h2, h3, p {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: var(--field-border);
+  background: var(--scrollbar);
   border-radius: var(--radius-pill);
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: var(--field-border-hover);
+  background: var(--scrollbar-hover);
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -168,6 +168,36 @@ $.global.MilExt.favorites = (function () {
         return MilExt.Result.ok("Reordered Favorites.", store);
     }
 
+    function reorderItems(payload) {
+        var order = payload && payload.order ? payload.order : null;
+        if (!order || Object.prototype.toString.call(order) !== "[object Array]") {
+            return MilExt.Result.fail("INVALID_INPUT", "Invalid reorder list.");
+        }
+        var store = readStore();
+        var byId = {};
+        var i;
+        for (i = 0; i < store.items.length; i++) {
+            byId[store.items[i].id] = store.items[i];
+        }
+        var next = [];
+        var used = {};
+        for (i = 0; i < order.length; i++) {
+            var oid = String(order[i]);
+            if (byId[oid] && !used[oid]) {
+                next.push(byId[oid]);
+                used[oid] = true;
+            }
+        }
+        for (i = 0; i < store.items.length; i++) {
+            if (!used[store.items[i].id]) {
+                next.push(store.items[i]);
+            }
+        }
+        store.items = next;
+        writeStore(store);
+        return MilExt.Result.ok("Reordered Favorites.", store);
+    }
+
     function resetDeck() {
         var store = { items: getDefaultItems() };
         writeStore(store);
@@ -179,6 +209,7 @@ $.global.MilExt.favorites = (function () {
         addItem: addItem,
         removeItem: removeItem,
         moveItem: moveItem,
+        reorderItems: reorderItems,
         resetDeck: resetDeck
     };
 }());

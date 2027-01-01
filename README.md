@@ -4,11 +4,11 @@ A modular, dark-themed Adobe After Effects CEP extension built for football edit
 
 - **Target:** Adobe After Effects 2022–2024 (`AEFT [22.0,99.9]`, `CSXS 11.0`)
 - **Platform:** Windows 10/11
-- **Design System:** Obsidian `#0A0A0A`, Charcoal `#141414`, Kit White `#F2F2EE`, Gold `#D4AF37` (comp resolution readout), Error Red `#E5484D`
+- **Design System:** HeroUI / Apple iOS Dark Mode (`#09090b` canvas, `#18181b` rounded cards, `#1c1c1e` widget tiles, `#006FEE` accent, CEP 11–safe HEX/RGBA)
 
 ## Quick Install (Windows)
 
-1. Download **`Mil-Extension-v1.0.0.zip`** from the latest GitHub Release (or click **Code → Download ZIP**).
+1. Download **`Mil-Extension-v1.1.0.zip`** from the latest GitHub Release (or click **Code → Download ZIP**).
 2. **Extract** the ZIP to a folder.
 3. Double-click **`Install Mil-Extension.bat`** (no admin rights required — installs to `%APPDATA%\Adobe\CEP\extensions\MilExtension` and enables `PlayerDebugMode` for `CSXS.10–13`).
 4. Restart Adobe After Effects.
@@ -19,8 +19,8 @@ To uninstall later, double-click **`Uninstall Mil-Extension.bat`** (your saved p
 ## Features
 
 - **Global Search Bar:** Filter and run any tool across all tabs instantly.
-- **`Fav` (Favorites Deck):** Resizable quick-action grid. Right-click almost any button, `.ffx` preset, snippet, or graph curve anywhere in the panel to pin it.
-- **`Graph` (Curve Editor):** Interactive cubic-bezier editor with smooth curve morph animations, dashed **Speed Graph** overlay, `Out/In %` readout, **scroll-wheel zoom** (`35%–250%`), **Read Curve** from selected keyframes, pack manager, and **`.flow` / `.json` import & export**.
+- **`Fav` (Favorites Deck):** 2-column category-coded quick-action grid with smooth **drag-and-drop reordering** (live FLIP animations), resizable card, and universal right-click pinning.
+- **`Graph` (Curve Editor):** Interactive Flow-style cubic-bezier editor with **auto-zoom out / zoom back in** on handle overshoot, subtle full-bleed background grid, dashed **Speed Graph** overlay, `Out/In %` readout, scroll-wheel zoom, **Read Curve** from selected keyframes, pack manager, and **`.flow` / `.json` import & export**.
 - **`Layer`:**
   - **Quick Reverse** modal (bind your own `.ffx` Twixtor/reverse presets — applies and auto-stretches keyframes to the clip, preserving the graph & exact keyframe icons).
   - **CC Repetile** (sets all 4 expand values to `888` and `Tiling` to `Unfold`).

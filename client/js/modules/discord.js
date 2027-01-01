@@ -86,6 +86,7 @@
     if (!statusLabelEl) { return; }
     statusLabelEl.textContent = text;
     statusLabelEl.classList.toggle("note--error", !!isError);
+    statusLabelEl.classList.toggle("is-connected", !isError && text === "Connected");
   }
 
   function encodePacket(op, obj) {

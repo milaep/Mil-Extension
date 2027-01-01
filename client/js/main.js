@@ -9,22 +9,27 @@
     var resEl = global.MilUI.el("score-res");
     var timingEl = global.MilUI.el("score-timing");
     var compNameEl = global.MilUI.el("score-comp-name");
+    if (!layersEl || !resEl || !timingEl || !compNameEl) { return; }
 
     if (!status || !status.hasComp || !status.comp) {
       layersEl.textContent = "-- / --";
-      resEl.textContent = "NO COMP";
+      resEl.textContent = "No Comp";
+      resEl.classList.remove("is-active-comp");
       timingEl.textContent = "-- fps";
       compNameEl.textContent = status && status.hostVersion
         ? "AE " + status.hostVersion + " · Open a composition"
         : "Open a composition to read status";
+      compNameEl.title = compNameEl.textContent;
       return;
     }
 
     var c = status.comp;
-    layersEl.textContent = c.selectedLayers + " / " + c.numLayers + (c.selectedKeys > 0 ? " (" + c.selectedKeys + "k)" : "");
+    layersEl.textContent = c.selectedLayers + " / " + c.numLayers + " layers" + (c.selectedKeys > 0 ? " · " + c.selectedKeys + "k" : "");
     resEl.textContent = c.width + "\u00d7" + c.height;
+    resEl.classList.add("is-active-comp");
     timingEl.textContent = c.frameRate + "fps · " + c.durationLabel;
     compNameEl.textContent = c.name + " · CTI " + c.timeLabel;
+    compNameEl.title = compNameEl.textContent;
   }
 
   function refreshStatus(silent) {
@@ -119,8 +124,10 @@
         var label = (btn.textContent || btn.getAttribute("title") || "").replace(/\s+/g, " ").trim();
         var titleAttr = (btn.getAttribute("title") || "").replace(/\s+/g, " ").trim();
         var sec = btn.closest ? btn.closest(".tab-panel") : null;
-        var tabName = sec ? sec.getAttribute("data-panel").toUpperCase() : "";
-        if (tabName === "FAV") { continue; }
+        var panelKey = sec ? sec.getAttribute("data-panel") : "";
+        if (panelKey === "fav") { continue; }
+        var tabLabels = { graph: "Graph", layer: "Layer", align: "Align", project: "Proj", fxtools: "FX", more: "More" };
+        var tabName = tabLabels[panelKey] || panelKey;
         var haystack = (label + " " + titleAttr + " " + tabName).toLowerCase();
         if (label && haystack.indexOf(q) !== -1) {
           matches.push({ btn: btn, label: titleAttr && label.length < 2 ? titleAttr : label, tab: tabName });
@@ -180,6 +187,17 @@
     global.MilNav.init();
     initModules();
     wireGlobalSearch();
+
+    // Release mouse-click focus on buttons so CEP doesn't leave sticky focus outlines
+    // or hijack After Effects keyboard shortcuts (keyboard Tab/Enter focus stays intact).
+    document.addEventListener("click", function (ev) {
+      if (ev.detail > 0 && ev.target && ev.target.closest) {
+        var clickedBtn = ev.target.closest("button, [role='button']");
+        if (clickedBtn && document.activeElement === clickedBtn) {
+          clickedBtn.blur();
+        }
+      }
+    });
 
     global.MilState.subscribe(function (state) {
       global.MilUI.renderLog(state.log);

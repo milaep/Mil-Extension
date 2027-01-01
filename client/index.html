@@ -1,12 +1,9 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="dark" data-theme="dark">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Mil-Extension</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
   <link rel="stylesheet" href="css/tokens.css">
   <link rel="stylesheet" href="css/base.css">
   <link rel="stylesheet" href="css/components.css">
@@ -25,36 +22,26 @@
       </div>
     </div>
 
-    <div class="scoreboard" aria-live="polite">
-      <div class="score-side score-side--left">
-        <span class="score-label">Layers</span>
-        <span id="score-layers" class="score-val">-- / --</span>
-      </div>
-      <div class="score-center">
-        <div id="score-res" class="score-gold">NO COMP</div>
-      </div>
-      <div class="score-side score-side--right">
-        <span class="score-label">Timing</span>
-        <span id="score-timing" class="score-val">-- fps</span>
-      </div>
-    </div>
-    <div id="score-comp-name" class="score-comp-name">Open a composition to read status</div>
-
     <div class="search-row">
+      <span class="search-icon" aria-hidden="true">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+      </span>
       <input id="global-search-input" class="input search-input" type="text" placeholder="Search tools..." aria-label="Search tools">
-      <button id="global-search-clear" class="icon-btn is-hidden" type="button" title="Clear search" aria-label="Clear search">×</button>
+      <button id="global-search-clear" class="icon-btn search-clear-btn is-hidden" type="button" title="Clear search" aria-label="Clear search">×</button>
     </div>
   </header>
 
-  <nav id="tab-bar" class="tab-bar" role="tablist" aria-label="Tool categories">
-    <button class="tab-btn" type="button" role="tab" data-tab="fav" aria-controls="panel-fav" aria-selected="true">Fav</button>
-    <button class="tab-btn" type="button" role="tab" data-tab="graph" aria-controls="panel-graph" aria-selected="false">Graph</button>
-    <button class="tab-btn" type="button" role="tab" data-tab="layer" aria-controls="panel-layer" aria-selected="false">Layer</button>
-    <button class="tab-btn" type="button" role="tab" data-tab="align" aria-controls="panel-align" aria-selected="false">Align</button>
-    <button class="tab-btn" type="button" role="tab" data-tab="project" aria-controls="panel-project" aria-selected="false">Proj</button>
-    <button class="tab-btn" type="button" role="tab" data-tab="fxtools" aria-controls="panel-fxtools" aria-selected="false">FX</button>
-    <button class="tab-btn" type="button" role="tab" data-tab="more" aria-controls="panel-more" aria-selected="false">More</button>
-  </nav>
+  <div class="nav-shell">
+    <nav id="tab-bar" class="tab-bar" role="tablist" aria-label="Tool categories">
+      <button class="tab-btn" type="button" role="tab" data-tab="fav" aria-controls="panel-fav" aria-selected="true">Fav</button>
+      <button class="tab-btn" type="button" role="tab" data-tab="graph" aria-controls="panel-graph" aria-selected="false">Graph</button>
+      <button class="tab-btn" type="button" role="tab" data-tab="layer" aria-controls="panel-layer" aria-selected="false">Layer</button>
+      <button class="tab-btn" type="button" role="tab" data-tab="align" aria-controls="panel-align" aria-selected="false">Align</button>
+      <button class="tab-btn" type="button" role="tab" data-tab="project" aria-controls="panel-project" aria-selected="false">Proj</button>
+      <button class="tab-btn" type="button" role="tab" data-tab="fxtools" aria-controls="panel-fxtools" aria-selected="false">FX</button>
+      <button class="tab-btn" type="button" role="tab" data-tab="more" aria-controls="panel-more" aria-selected="false">More</button>
+    </nav>
+  </div>
 
   <div id="global-search-results" class="search-results is-hidden" aria-label="Search results"></div>
 
